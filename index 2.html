@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>探索ツアー記録表</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--fg:#222;--sub:#777;--line:#ddd8cc;--ac:#b4561f;--ac2:#2e7d4f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1a18;--card:#26241f;--fg:#eee;--sub:#a09a8c;--line:#3a372f;--ac:#e08a52;--ac2:#4aa874;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1b1a18;--card:#26241f;--fg:#eee;--sub:#a09a8c;--line:#3a372f;--ac:#e08a52;--ac2:#4aa874;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding:14px 14px 160px;max-width:560px;margin-inline:auto;-webkit-tap-highlight-color:transparent}
+h1{font-size:18px;margin:4px 0 12px}h2{font-size:14px;margin:0 0 8px}h3{font-size:13px;color:var(--sub);margin:12px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+button,input{font:inherit;color:var(--fg)}
+input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.p{border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:8px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;user-select:none;min-width:0}
+.p.m{min-height:58px;font-size:14px}
+.p.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.p.mat.on{background:var(--ac2);border-color:var(--ac2)}
+.p.hl{outline:3px solid #3b82f6;outline-offset:1px}
+.p small{opacity:.8;font-size:11px}
+.nm{font-size:12px;line-height:1.2;word-break:break-all}
+.ic{width:48px;height:48px;border-radius:10px;object-fit:cover;background:var(--line)}
+.ph{width:48px;height:48px;border-radius:10px;background:var(--line);color:var(--sub);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+.on .ph{background:rgba(255,255,255,.25);color:#fff}
+.ctl{display:flex;align-items:center;justify-content:center;gap:8px}
+.ctl button{width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.28);color:#fff;font-size:18px;line-height:1;padding:0}
+.ctl b{font-size:18px;min-width:20px}
+.bar{display:flex;gap:8px;margin-top:12px}
+.btn{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.btn.main{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700}
+.btn.sm{padding:9px;font-size:13px}
+.add{display:flex;gap:8px;margin-top:8px}.add button{width:84px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;background:var(--bg)}
+.chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.tb{border:1px solid #3b82f6;border-radius:10px;padding:10px;margin-top:10px}
+.link{border:0;background:none;color:var(--sub);font-size:13px;padding:4px}
+.item{border-top:1px solid var(--line);padding:9px 0}.item:first-child{border-top:0}
+.item .t{font-weight:600}.item .m{font-size:13px;color:var(--sub)}
+.hint{color:var(--sub);font-size:13px;margin:6px 0}
+#st{font-size:11px;color:var(--sub);text-align:center;margin:6px 0}
+</style>
+</head>
+<body>
+<h1>探索ツアー記録表</h1>
+<div id="app"></div>
+<div id="st"></div>
+<input type="file" accept="image/*" id="file" hidden>
+
+<script>
+(function(){
+  var MAPS=["大社跡","水没林","寒冷群島","砂原","溶岩洞","密林","城塞高地"];
+  var S={rows:[],master:{monsters:[],mats:{}}}, ref=null, A=null, KEY="tourlog:v4";
+  var step=1,map=null,sel={},lootSel={},edit=false,target=null,newName="",newMaps=[],newMats=[],msg="";
+  var app=document.getElementById("app"),st=document.getElementById("st"),fileIn=document.getElementById("file");
+
+  function h(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function tap(el,fn){var t=0;el.addEventListener("pointerup",function(e){t=Date.now();fn(e)});el.addEventListener("click",function(e){if(Date.now()-t<700)return;fn(e)})}
+  function findMon(m,n){for(var i=0;i<m.monsters.length;i++)if(m.monsters[i].name===n)return m.monsters[i];return null}
+  function migrate(o){
+    o=o||{};o.rows=o.rows||[];var m=o.master=o.master||{};
+    m.monsters=m.monsters||[];m.mats=m.mats||{};
+    if(m.maps){Object.keys(m.maps).forEach(function(mp){m.maps[mp].forEach(function(n){
+      var f=findMon(m,n);if(!f){f={name:n,maps:[],icon:null};m.monsters.push(f)}
+      if(f.maps.indexOf(mp)<0)f.maps.push(mp)})});delete m.maps}
+    Object.keys(m.mats).forEach(function(k){m.mats[k]=m.mats[k].map(function(x){return typeof x==="string"?{name:x,icon:null}:x})});
+    return o;
+  }
+  var SEED=`オサイズチ
+大社跡、寒冷群島
+鎌鼬竜の砥刃尾、幻鳥竜玉、鳥竜玉
+
+ドスバギィ
+寒冷群島
+偉大なトサカ、幻鳥竜玉、鳥竜玉
+
+クルルヤック
+大社跡、砂原、水没林、溶岩洞、密林
+掻鳥の特大飾り羽、幻鳥竜玉、鳥竜玉
+
+ドスフロギィ
+大社跡、水没林、溶岩洞、密林
+偉大なクチバシ、幻鳥竜玉、鳥竜玉
+
+アオアシラ
+大社跡、水没林、城塞高地
+青熊獣の重腕甲、大獣玉、獣玉
+
+ウルクスス
+寒冷群島、城塞高地
+白兎獣の地獄耳、大獣玉、獣玉
+
+ラングロトラ
+砂原、溶岩洞、城塞高地
+赤甲獣の大蛇腹甲、大獣玉、獣玉
+
+アケノシルム
+大社跡、寒冷群島、密林
+傘鳥の紅嘴、幻鳥竜玉、鳥竜玉
+
+ロアルドロス
+水没林、溶岩洞、密林
+イカしたトサカ、大竜玉
+
+ボルボロス
+砂原
+土砂竜の重頭殻、大竜玉
+
+ダイミョウザザミ
+大社跡、砂原、水没林、密林
+極上黒真珠、古びた真紅の角
+
+フルフル
+寒冷群島、溶岩洞
+特撰アルビノ、アルビノの霜降り、大竜玉、竜玉
+
+ヨツミワドウ
+大社跡、寒冷群島、溶岩洞、密林
+河童蛙の剛嘴、河童蛙の特上皿
+
+ビシュテンゴ
+大社跡、水没林、密林
+天狗獣の重頭襟、大獣玉、獣玉
+
+ビシュテンゴ亜種
+大社跡、砂原、城塞高地
+緋天狗獣の重頭襟、大獣玉、獣玉
+
+プケプケ
+大社跡、砂原、水没林
+毒妖鳥の特大喉袋、幻鳥竜玉、鳥竜玉
+
+ジュラトドス
+水没林
+泥魚竜の特上ヒレ、大竜玉
+
+バサルモス
+砂原、溶岩洞
+岩竜の天殻、岩竜の涙、大竜玉
+
+イソネミクニ
+寒冷群島、水没林、溶岩洞
+人魚竜の荒髪ヒレ、人魚竜のゆめみ粉、大竜玉
+
+イソネミクニ亜種
+寒冷群島、城塞高地
+氷人魚竜の髪ヒレ、氷人魚竜の凍爪、大竜玉
+
+リオレイア
+大社跡、砂原、水没林、溶岩洞、密林
+雌火竜の天鱗、雌火竜の紅玉、雌火竜の秘棘
+
+リオレイア希少種
+大社跡、砂原、水没林、溶岩洞、密林
+雌火竜の天鱗、雌火竜の紅玉、金火竜の秘棘、火竜の煌液
+
+ベリオロス
+寒冷群島、城塞高地
+氷牙竜の重棘、琥珀色の重牙、大竜玉
+
+トビカガチ
+大社跡、水没林、密林
+飛雷竜の雷光針、飛雷竜の厚皮膜、大竜玉
+
+マガイマガド
+大社跡、寒冷群島、溶岩洞
+怨虎竜の禍玉、怨虎竜の紫玉、怨虎竜の獄兜角
+
+怨嗟響めくマガイマガド
+大社跡、水没林、溶岩洞、城塞高地
+怨虎竜の宿望瞳、怨嗟呻く鎧刀殻、怨嗟纏いし隻兜角
+
+アンジャナフ
+大社跡、砂原、水没林、溶岩洞、密林、城塞高地
+蛮顎竜の天鱗、蛮顎竜の宝玉、蛮顎竜の重鼻骨
+
+ナルガクルガ
+大社跡、水没林、密林
+迅竜の天鱗、迅竜の延髄、大竜玉
+
+タマミツネ
+大社跡、寒冷群島、水没林、密林
+泡狐竜の天鱗、泡狐竜の水玉、泡狐竜の特錦ヒレ
+
+ゴシャハギ
+寒冷群島、城塞高地
+しゃっこい重氷塊、大雪鬼胆、大獣玉
+
+ガランゴルム
+水没林、城塞高地
+剛纏獣の剛壁拳、大獣玉
+
+ショウグンギザミ
+水没林、溶岩洞
+極上黒真珠、重竜頭殻
+
+リオレウス
+大社跡、溶岩洞、城塞高地
+火竜の天鱗、火竜の紅玉、火竜の延髄
+
+リオレウス希少種
+大社跡、溶岩洞、城塞高地
+火竜の天鱗、火竜の紅玉、火竜の煌液
+
+オロミドロ
+大社跡、砂原、水没林
+泥翁竜の天鱗、泥翁竜の黄玉、泥翁竜の仙人髭
+
+オロミドロ亜種
+溶岩洞
+溶翁竜の天鱗、溶翁竜の剛靱髭、溶翁竜の豪毛ヒレ
+
+ジンオウガ
+大社跡、水没林、密林、城塞高地
+雷狼竜の天玉、雷狼竜の碧玉
+
+ルナガロン
+大社跡、寒冷群島、密林、城塞高地
+氷狼竜の秘氷玉、氷狼竜の靱尾殻、氷狼竜の雹蒼核
+
+ライゼクス
+大社跡、水没林、密林
+電竜の天鱗、電竜の重冠甲
+
+エスピナス
+大社跡、密林、城塞高地
+棘竜の天鱗、棘竜の秘棘、棘竜の剛角
+
+エスピナス亜種
+城塞高地
+棘茶竜の天鱗、棘茶竜の秘棘、棘茶竜の剛角
+
+ゴア・マガラ
+大社跡、水没林、密林、城塞高地
+黒触竜の天鱗、黒触竜の剛触角、黒触竜の暗黒翼
+
+渾沌に呻くゴア・マガラ
+大社跡、水没林、密林、城塞高地
+背反する双逆鱗、天廻龍の天鱗、相克の変異角
+
+セルレギオス
+大社跡、砂原、城塞高地
+千刃竜の鏡玉、千刃竜の断刀角
+
+ティガレックス
+寒冷群島、砂原、溶岩洞、城塞高地
+轟竜の天鱗、轟竜のアギト、大竜玉
+
+ディアブロス
+砂原
+角竜の重尾甲、角竜の延髄、堅牢なねじれた角、大竜玉
+
+ヤツカダキ
+砂原、溶岩洞
+妃蜘蛛の爛灯腹、妃蜘蛛の重鉤棘
+
+ヤツカダキ亜種
+溶岩洞、城塞高地
+熾妃蜘蛛の眩灯腹、熾妃蜘蛛の重鉤棘
+
+クシャルダオラ
+寒冷群島、砂原、密林、城塞高地
+古龍の大宝玉、古龍の浄血、鋼龍の宝玉
+
+オオナズチ
+大社跡、水没林、密林、城塞高地
+古龍の大宝玉、古龍の浄血、霞龍の宝玉
+
+テオ・テスカトル
+砂原、溶岩洞、城塞高地
+古龍の大宝玉、古龍の浄血、炎龍の宝玉、炎王龍のたてがみ
+
+メル・ゼナ
+大社跡、溶岩洞、城塞高地
+爵銀龍の紅血玉、精気食む噛生虫、爵銀龍の剛翼
+
+原初を刻むメル・ゼナ
+大社跡、溶岩洞、城塞高地
+刻冥の龍血玉、狂淵の噛生虫、銀光の盾翼
+
+シャガルマガラ
+城塞高地
+天廻龍の天鱗、天廻龍の光虹翼
+
+イヴェルカーナ
+大社跡、寒冷群島、砂原、水没林、溶岩洞、密林、城塞高地
+冰龍の零玉、古龍の浄血、冰龍の冠角
+
+ラージャン
+大社跡、寒冷群島、砂原、水没林、溶岩洞、密林、城塞高地
+黄金の煌毛、金獅子の剛角、大獣玉
+
+激昂したラージャン
+大社跡、寒冷群島、砂原、水没林、溶岩洞、密林、城塞高地
+ラージャンハート、黄金の煌毛、羅刹の金剛角
+
+バゼルギウス
+大社跡、寒冷群島、砂原、水没林、溶岩洞、密林、城塞高地
+爆鱗竜の天鱗、爆鱗竜の宝玉、爆鱗竜の爆腺束
+
+紅蓮滾るバゼルギウス
+大社跡、寒冷群島、砂原、水没林、溶岩洞、密林、城塞高地
+爆鱗竜の天鱗、爆鱗竜の宝玉、凝縮された爆腺液
+
+奇しき赫耀のバルファルク
+大社跡、寒冷群島、砂原、水没林、溶岩洞、密林、城塞高地
+赫星招く龍神玉、赫星招く龍氣玉、煉獄滾る赫耀液`;
+  function seed(){
+    if(S.seedV===1)return false;
+    var m=S.master;
+    SEED.trim().split(/\n\s*\n/).forEach(function(b){
+      var L=b.trim().split("\n");if(L.length<3)return;
+      var n=L[0].trim(),mp=L[1].split("、"),ms=L[2].split("、");
+      var f=findMon(m,n);if(!f){f={name:n,maps:[],icon:null};m.monsters.push(f)}
+      mp.forEach(function(x){x=x.trim();if(x&&f.maps.indexOf(x)<0)f.maps.push(x)});
+      var l=m.mats[n]||(m.mats[n]=[]);
+      ms.forEach(function(x){x=x.trim();if(x&&!l.filter(function(y){return y.name===x}).length)l.push({name:x,icon:null})});
+    });
+    S.seedV=1;
+    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+    return true;
+  }
+  function lsGet(){
+    try{var v=localStorage.getItem(KEY)||localStorage.getItem("tourlog:v3");if(v){var o=JSON.parse(v);if(o&&o.rows)return migrate(o)}}catch(e){}return null}
+  var dirty=false;
+  function save(){
+    dirty=true;
+    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+    if(!ref){st.textContent="端末内に保存しました";return}
+    var er=function(e){st.textContent="端末内に保存しました(同期エラー: "+((e&&(e.code||e.message))||"不明")+")"};
+    try{Promise.resolve(ref.set(S)).then(function(){st.textContent="保存しました"}).catch(er)}catch(e){er(e)}
+  }
+  function count(m){return S.rows.filter(function(r){return r.map===m}).length}
+  function mats(n){return S.master.mats[n]||(S.master.mats[n]=[])}
+  function src(icon){return icon.indexOf("data:")===0?icon:"/_blob/"+icon}
+
+  function iconEl(icon,name){
+    if(icon){var i=h("img","ic");i.src=src(icon);i.alt="";return i}
+    return h("div","ph",name.charAt(0));
+  }
+  function panel(o){
+    var p=h("div","p "+(o.cls||"")+(o.n>0?" on":"")+(o.hl?" hl":""));
+    p.appendChild(iconEl(o.icon,o.label));p.appendChild(h("div","nm",o.label));
+    if(o.n>0&&!edit){
+      var c=h("div","ctl"),mi=h("button",null,"−"),pl=h("button",null,"＋");
+      mi.onclick=function(e){e.stopPropagation();o.dec()};pl.onclick=function(e){e.stopPropagation();o.inc()};
+      c.appendChild(mi);c.appendChild(h("b",null,String(o.n)));c.appendChild(pl);p.appendChild(c);
+    }
+    p.onclick=o.tap;return p;
+  }
+  function addRow(ph,fn){
+    var r=h("div","add"),i=h("input");i.placeholder=ph;
+    var b=h("button",null,"登録");b.onclick=function(){var v=i.value.trim();if(v)fn(v)};
+    r.appendChild(i);r.appendChild(b);return r;
+  }
+  function editToggle(){
+    var b=h("button","link",edit?"編集を終える":"編集(アイコン設定・削除)");
+    b.onclick=function(){edit=!edit;target=null;render()};return b;
+  }
+
+  /* アイコン設定 */
+  function toSquare(blob){
+    return new Promise(function(res,rej){
+      var u=URL.createObjectURL(blob),im=new Image();
+      im.onload=function(){
+        var s=Math.min(im.width,im.height),c=document.createElement("canvas");c.width=c.height=96;
+        c.getContext("2d").drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,96,96);
+        URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej()},"image/png");
+      };
+      im.onerror=function(){rej()};im.src=u;
+    });
+  }
+  function blobToData(b){return new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(f.result)};f.onerror=rej;f.readAsDataURL(b)})}
+  function setIcon(blob){
+    if(!target){st.textContent="先にパネルを選んでください";return}
+    var t=target;
+    toSquare(blob).then(function(b){
+      return A?A.upload(b).then(function(r){return r.id}):blobToData(b);
+    }).then(function(v){t.obj.icon=v;save();render();st.textContent="アイコンを設定しました"})
+    .catch(function(){st.textContent="画像を設定できませんでした"});
+  }
+  document.addEventListener("paste",function(e){
+    if(!target||!e.clipboardData)return;
+    var it=e.clipboardData.items||[];
+    for(var i=0;i<it.length;i++){if(it[i].kind==="file"&&it[i].type.indexOf("image/")===0){e.preventDefault();setIcon(it[i].getAsFile());return}}
+  });
+  fileIn.onchange=function(){if(fileIn.files[0])setIcon(fileIn.files[0]);fileIn.value=""};
+  function pasteBtn(){
+    if(!(navigator.clipboard&&navigator.clipboard.read)){st.textContent="この環境では直接貼り付けできません。「画像を選ぶ」を使ってください";return}
+    navigator.clipboard.read().then(function(items){
+      for(var i=0;i<items.length;i++)for(var j=0;j<items[i].types.length;j++){
+        var ty=items[i].types[j];if(ty.indexOf("image/")===0){items[i].getType(ty).then(setIcon);return}
+      }
+      st.textContent="クリップボードに画像がありません";
+    }).catch(function(){st.textContent="貼り付けできませんでした。「画像を選ぶ」を使ってください"});
+  }
+  function toolbar(){
+    if(!edit)return null;
+    var t=h("div","tb");
+    if(!target){t.appendChild(h("div","hint","アイコンを付けたいパネルをタップしてください。"));return t}
+    t.appendChild(h("div",null,"選択中: "+target.obj.name));
+    var bar=h("div","bar"),b1=h("button","btn sm","📋 貼り付け"),b2=h("button","btn sm","画像を選ぶ"),b3=h("button","btn sm","削除");
+    b1.onclick=pasteBtn;b2.onclick=function(){fileIn.click()};
+    b3.onclick=function(){
+      if(!confirm(target.obj.name+" を削除しますか？"))return;
+      var i=target.list.indexOf(target.obj);if(i>=0)target.list.splice(i,1);
+      if(target.kind==="mon"){delete S.master.mats[target.obj.name];delete sel[target.obj.name]}
+      target=null;save();render();
+    };
+    bar.appendChild(b1);bar.appendChild(b2);bar.appendChild(b3);t.appendChild(bar);
+    if(target.kind==="mon"){
+      t.appendChild(h("div","hint","出現するマップ"));
+      var cs=h("div","chips");
+      MAPS.forEach(function(m){
+        var c=h("button","chip"+(target.obj.maps.indexOf(m)>=0?" on":""),m);
+        c.onclick=function(){var a=target.obj.maps,i=a.indexOf(m);if(i>=0)a.splice(i,1);else a.push(m);save();render()};
+        cs.appendChild(c);
+      });
+      t.appendChild(cs);
+    }
+    return t;
+  }
+
+  /* ① マップ */
+  function stepMap(){
+    var c=h("div","card");c.appendChild(h("h2",null,"① マップを選ぶ"));
+    var g=h("div","g4");
+    MAPS.forEach(function(m){
+      var p=h("div","p m");p.appendChild(h("div",null,m));p.appendChild(h("small",null,"次は"+(count(m)+1)+"回目"));
+      p.onclick=function(){map=m;sel={};lootSel={};edit=false;target=null;newName="";newMaps=[m];newMats=[];msg="";step=2;render()};g.appendChild(p);
+    });
+    c.appendChild(g);app.appendChild(c);
+  }
+
+  /* ② モンスター */
+  function stepMon(){
+    var c=h("div","card");
+    c.appendChild(h("h2",null,"② "+map+"("+(count(map)+1)+"回目) 狩猟したモンスター"));
+    var list=S.master.monsters,vis=list.filter(function(m){return m.maps.indexOf(map)>=0}),g=h("div","g3");
+    if(!vis.length)c.appendChild(h("p","hint","このマップのモンスターが未登録です。"));
+    vis.forEach(function(m){
+      var n=m.name;
+      g.appendChild(panel({label:n,icon:m.icon,n:sel[n]||0,
+        hl:edit&&target&&target.obj===m,
+        tap:function(){
+          if(edit){target={kind:"mon",obj:m,list:list};render();return}
+          if(!sel[n]){sel[n]=1;render()}
+        },
+        inc:function(){sel[n]++;render()},
+        dec:function(){sel[n]--;if(sel[n]<=0)delete sel[n];render()}}));
+    });
+    c.appendChild(g);
+    c.appendChild(editToggle());var tb=toolbar();if(tb)c.appendChild(tb);
+    var bar=h("div","bar"),b1=h("button","btn","戻る"),b2=h("button","btn main","次へ(レア素材)");
+    b1.onclick=function(){step=1;edit=false;target=null;render()};
+    b2.onclick=function(){step=3;edit=false;target=null;render()};
+    bar.appendChild(b1);bar.appendChild(b2);c.appendChild(bar);app.appendChild(c);
+  }
+
+  /* ③ レア素材 */
+  function stepLoot(){
+    var c=h("div","card");c.appendChild(h("h2",null,"③ 入手したレア素材"));
+    var names=Object.keys(sel);
+    if(!names.length)c.appendChild(h("p","hint","モンスターが選択されていません。そのまま記録できます。"));
+    names.forEach(function(n){
+      var mon=findMon(S.master,n);
+      var hd=h("h3",null,n+" ×"+sel[n]);c.appendChild(hd);
+      var list=mats(n),ls=lootSel[n]||(lootSel[n]={}),g=h("div","g3");
+      if(!list.length)c.appendChild(h("p","hint","レア素材が未登録です(②のモンスター登録で追加できます)。"));
+      list.forEach(function(m){
+        var k=m.name;
+        g.appendChild(panel({label:k,icon:m.icon,n:ls[k]||0,cls:"mat",
+          hl:edit&&target&&target.obj===m,
+          tap:function(){
+            if(edit){target={kind:"mat",obj:m,list:list};render();return}
+            if(!ls[k]){ls[k]=1;render()}
+          },
+          inc:function(){ls[k]++;render()},
+          dec:function(){ls[k]--;if(ls[k]<=0)delete ls[k];render()}}));
+      });
+      c.appendChild(g);
+    });
+    c.appendChild(editToggle());var tb=toolbar();if(tb)c.appendChild(tb);
+    var bar=h("div","bar"),b1=h("button","btn","戻る"),b2=h("button","btn main","この内容で記録");
+    b1.onclick=function(){step=2;edit=false;target=null;render()};
+    b2.onclick=function(){
+      var ms=Object.keys(sel).map(function(n){return{name:n,n:sel[n]}});
+      var ls=[];Object.keys(lootSel).forEach(function(n){if(!sel[n])return;Object.keys(lootSel[n]).forEach(function(m){ls.push({mon:n,name:m,n:lootSel[n][m]})})});
+      S.rows.push({id:Date.now(),map:map,mons:ms,loot:ls});
+      save();step=1;map=null;sel={};lootSel={};edit=false;target=null;render();
+    };
+    bar.appendChild(b1);bar.appendChild(b2);c.appendChild(bar);app.appendChild(c);
+  }
+
+  /* 記録一覧 */
+  function history(){
+    var c=h("div","card");c.appendChild(h("h2",null,"記録一覧"));
+    if(!S.rows.length){c.appendChild(h("p","hint","まだ記録がありません"));app.appendChild(c);return}
+    var seen={},nth={};
+    S.rows.forEach(function(r){nth[r.id]=(seen[r.map]=(seen[r.map]||0)+1)});
+    S.rows.slice().reverse().forEach(function(r){
+      var d=h("div","item");
+      d.appendChild(h("div","t",r.map+" "+nth[r.id]+"回目"));
+      if(r.mons.length)d.appendChild(h("div","m","狩猟: "+r.mons.map(function(m){return m.name+"×"+m.n}).join("、")));
+      if(r.loot.length)d.appendChild(h("div","m","レア素材: "+r.loot.map(function(m){return m.mon+"の"+m.name+"×"+m.n}).join("、")));
+      var x=h("button","link","削除");
+      x.onclick=function(){if(confirm("この記録を削除しますか？")){S.rows=S.rows.filter(function(q){return q.id!==r.id});save();render()}};
+      d.appendChild(x);c.appendChild(d);
+    });
+    var cv=h("button","btn","CSVで保存");cv.style.width="100%";cv.style.marginTop="8px";
+    cv.onclick=csv;c.appendChild(cv);app.appendChild(c);
+  }
+  function csv(){
+    var q=function(s){return '"'+String(s==null?"":s).replace(/"/g,'""')+'"'};
+    var seen={},out=["マップ,何回目,狩猟モンスター,レア素材"];
+    S.rows.forEach(function(r){
+      var n=(seen[r.map]=(seen[r.map]||0)+1);
+      out.push([r.map,n,r.mons.map(function(m){return m.name+"×"+m.n}).join("、"),r.loot.map(function(m){return m.mon+"の"+m.name+"×"+m.n}).join("、")].map(q).join(","));
+    });
+    var data="\ufeff"+out.join("\n");
+    if(window.claude&&claude.use){
+      claude.use("downloads").then(function(dl){
+        if(dl)dl.save({filename:"tour-log.csv",data:data}).catch(function(){st.textContent="保存できませんでした"});
+        else st.textContent="この環境ではCSV保存が使えません";
+      });
+    }else st.textContent="この環境ではCSV保存が使えません";
+  }
+
+  function render(){
+    app.textContent="";
+    if(step===1){stepMap();history()}else if(step===2)stepMon();else stepLoot();
+  }
+
+  var o=lsGet();if(o)S=o;seed();
+  render();
+  if(window.claude&&claude.use){
+    claude.use("assets").then(function(a){A=a}).catch(function(){});
+    Promise.all([claude.use("db"),claude.use("user")]).then(function(r){
+      var db=r[0],user=r[1];if(!db||!user)return;
+      return user.id().then(function(id){
+        ref=db.collection("data/users/"+id).doc("tours4");
+        return ref.get().then(function(s){
+          var d=s.exists&&s.data();
+          if(dirty){ref.set(S)}
+          else if(d&&Array.isArray(d.rows)){S=migrate({rows:d.rows,master:d.master,seedV:d.seedV});if(seed())save();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render()}
+          else if(S.rows.length||S.master.monsters.length){ref.set(S)}
+        });
+      });
+    }).catch(function(){ref=null});
+  }
+})();
+</script>
+</body>
+</html>
